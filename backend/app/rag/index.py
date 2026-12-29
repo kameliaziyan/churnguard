@@ -1,7 +1,4 @@
-"""Rebuild the search index of the playbooks:  python -m app.rag.index
-
-markdown files -> chunks -> vectors -> knowledge_chunks table
-"""
+"""markdown files -> chunks -> vectors -> knowledge_chunks table"""
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -14,12 +11,11 @@ from app.rag.embeddings import get_embedder
 
 
 def build_index() -> tuple[int, str]:
-    """Replace all chunks. Returns the number of chunks and the name of the embedding model."""
     init_db()
     embedder = get_embedder()
     chunks = chunk_folder(get_settings().playbooks_dir)
 
-    # Title and section are part of the text, because the paragraph itself may not repeat the topic.
+    # the paragraph itself may not name the topic
     texts = [f"{chunk.title}\n{chunk.section}\n{chunk.content}" for chunk in chunks]
     vectors = embedder.embed(texts)
 

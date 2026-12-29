@@ -1,4 +1,4 @@
-"""Test setup: a separate database with a small dataset, built once with the real pipeline."""
+"""The tests use their own database with a small dataset."""
 
 import os
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, str(PROJECT_DIR / "data" / "generator"))
 
 from app.config import get_settings  # noqa: E402
 
-# Environment variables win over .env, so tests never touch your data and never call OpenAI.
+# set before the app starts, so tests never touch real data or call OpenAI
 WORK_DIR = Path(tempfile.mkdtemp(prefix="churnguard-tests-"))
 TEST_URL = make_url(get_settings().test_database_url)
 os.environ["DATABASE_URL"] = TEST_URL.render_as_string(hide_password=False)
@@ -44,7 +44,6 @@ def raw_tables():
 
 @pytest.fixture(scope="session")
 def etl_report(raw_tables):
-    """Fresh database -> raw CSV files -> ETL."""
     import generate
 
     from app.etl.pipeline import run_pipeline
@@ -63,7 +62,6 @@ def training_info(etl_report):
 
 @pytest.fixture(scope="session")
 def ready_app(training_info):
-    """Everything is in place: data, features, model, predictions and knowledge base."""
     from app.rag.index import build_index
 
     build_index()

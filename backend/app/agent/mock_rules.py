@@ -1,12 +1,11 @@
-"""Keyword rules of the mock LLM: what is the question about, and which tools does it need?
+"""Keyword rules for the mock LLM.
 
-How to read the keywords: simplify() puts a space around every word. So " plan " matches only the
-whole word, " risk" matches words that start with "risk", and "churn" matches anywhere.
+" plan " matches the whole word, " risk" the start of a word, "churn" any part of the text.
 """
 
 import re
 
-# A question with none of these words (and without a customer name) is out of scope.
+# without any of these words or a customer name, the question is out of scope
 OUR_TOPICS = [
     "customer", "account", "churn", "risk", "retention", "retain", "renew", "login", "usage", "ticket", "payment",
     "discount", "polic", "playbook", "support", "credit", "training", "email", "draft", "seat", "contract",
@@ -37,7 +36,7 @@ SEND_STARTS = [" send ", " email ", " contact ", " draft "]
 
 UNCLEAR_CUSTOMER = ["this customer", "this account", "what changed", " their ", " they "]
 
-# An action named in the question wins over the automatic choice.
+# an action named in the question wins over the automatic choice
 ACTION_KEYWORDS = {
     "training_session": ["training", "onboarding"],
     "payment_assistance": ["payment", "invoice", "billing"],
@@ -47,11 +46,8 @@ ACTION_KEYWORDS = {
 }
 
 
-# --- Helpers ---
-
-
 def simplify(question: str) -> str:
-    """ "Why is Acme at-risk?" -> " why is acme at risk " """
+    # "Why is Acme at-risk?" -> " why is acme at risk "
     words = re.findall(r"[a-z0-9]+", question.lower())
     return " " + " ".join(words) + " "
 
@@ -62,9 +58,6 @@ def contains_any(text: str, keywords: list[str]) -> bool:
 
 def starts_with_any(text: str, keywords: list[str]) -> bool:
     return any(text.startswith(keyword) for keyword in keywords)
-
-
-# --- What is the question about? ---
 
 
 def names_customer(text: str, context: dict) -> bool:
@@ -91,19 +84,17 @@ def asks_for_action(text: str) -> bool:
 
 
 def asks_for_high_risk_list(text: str, context: dict) -> bool:
-    """ "Which customers are at risk?", but not "Must we call high risk customers?" or "Is Acme at risk?" """
+    # not for "Must we call high risk customers?" or "Is Acme at risk?"
     if starts_with_any(text, RULE_QUESTION_STARTS) or names_customer(text, context):
         return False
     if " who " in text and contains_any(text, [" leave", " churn", " risk"]):
         return True
-    asks_for_several = contains_any(text, [" customers ", " accounts "]) and contains_any(
-        text, [*LIST_WORDS, "high risk"]
-    )
-    return asks_for_several and contains_any(text, RISK)
+    asks_for_list = contains_any(text, LIST_WORDS) or "high risk" in text
+    about_customers = contains_any(text, [" customers ", " accounts "])
+    return asks_for_list and about_customers and contains_any(text, RISK)
 
 
 def needs_customer(text: str, context: dict) -> bool:
-    """The question is about one specific customer, but we do not know which one."""
     if context["customer"]:
         return False
     if context["unknown_customer"] or context["candidates"]:
@@ -111,14 +102,8 @@ def needs_customer(text: str, context: dict) -> bool:
     return contains_any(text, UNCLEAR_CUSTOMER) or asks_for_draft(text)
 
 
-# --- Decisions ---
-
-
 def plan_tools(question: str, context: dict) -> list[str]:
-    """Choose the tools, in the order they should run. An empty list means: answer without tools.
-
-    The order of the rules matters, because the first rule that fits wins.
-    """
+    # the first rule that fits wins, so the order matters
     text = simplify(question)
     has_customer = context["customer"] is not None
 
@@ -135,7 +120,7 @@ def plan_tools(question: str, context: dict) -> list[str]:
     if contains_any(text, POLICY) or not has_customer:
         return ["search_knowledge_base"]
 
-    # A question about one customer can need several tools: "What changed, and why is Acme at risk?"
+    # one question can need several tools
     tools = []
     if contains_any(text, CHANGE):
         tools.append("get_customer_trends")
@@ -147,13 +132,13 @@ def plan_tools(question: str, context: dict) -> list[str]:
 
 
 def choose_action(text: str, profile: dict) -> str:
-    """The same rules as in the playbooks: fix support and payment problems first."""
     for action, keywords in ACTION_KEYWORDS.items():
         if contains_any(text, keywords):
             return action
 
+    # same order as in the playbooks: support and payment problems first
     metrics = profile["metrics"]
-    resolution_hours = metrics["avg_resolution_hours"] or 0  # empty if there were no tickets
+    resolution_hours = metrics["avg_resolution_hours"] or 0  # empty without tickets
     if metrics["negative_tickets_90d"] >= 2 or resolution_hours > 48:
         return "support_escalation"
     if metrics["failed_payments_90d"] >= 1:

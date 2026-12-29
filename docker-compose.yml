@@ -2,14 +2,13 @@ name: churnguard
 
 services:
   db:
-    # PostgreSQL 17 with the pgvector extension preinstalled.
     image: pgvector/pgvector:0.8.7-pg17
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-churnguard}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-churnguard}
       POSTGRES_DB: ${POSTGRES_DB:-churnguard}
     ports:
-      # Bound to 127.0.0.1 so the database is not reachable from your network.
+      # only reachable from this computer
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data

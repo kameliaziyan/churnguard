@@ -29,7 +29,6 @@ def test_churned_customers_have_no_activity_after_leaving(raw_tables):
 
 
 def test_churners_show_warning_signs_before_leaving(raw_tables):
-    """The signal the model should learn: churners have more failed payments and negative tickets."""
     customers = raw_tables["customers"].drop_duplicates("customer_id").set_index("customer_id")
     for table, column, bad_value in [("payments", "status", "failed"), ("support_tickets", "sentiment", "negative")]:
         rows = raw_tables[table]

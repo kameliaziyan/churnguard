@@ -17,7 +17,7 @@ from app.services import customers
 
 router = APIRouter(tags=["customers"])
 
-# The upper limit is the largest number that fits into a PostgreSQL INTEGER column.
+# largest PostgreSQL INTEGER
 CustomerId = Annotated[int, Path(gt=0, le=2_147_483_647)]
 
 
@@ -39,8 +39,7 @@ def list_customers(
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
-# This route must come before /customers/{customer_id}. FastAPI uses the first match, and would
-# otherwise try to read "high-risk" as a customer id.
+# must come before /customers/{customer_id}, otherwise "high-risk" is read as an id
 @router.get("/customers/high-risk", response_model=list[HighRiskCustomer])
 def high_risk_customers(
     session: DbSession,

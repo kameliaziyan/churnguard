@@ -26,7 +26,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     env:
-      LLM_MODE: mock # CI never needs an OpenAI key
+      LLM_MODE: mock
     defaults:
       run:
         working-directory: backend

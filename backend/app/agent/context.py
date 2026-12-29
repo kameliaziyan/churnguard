@@ -1,8 +1,4 @@
-"""Find out which customer a question is about, before the LLM is called.
-
-Tools need a customer id, but people write names. Normal code does this lookup, because it is more
-reliable than an LLM.
-"""
+"""Find the customer a question is about, before the LLM is called."""
 
 import re
 from dataclasses import dataclass, field
@@ -22,12 +18,12 @@ class CustomerRef:
 @dataclass
 class QuestionContext:
     customer: CustomerRef | None = None
-    candidates: list[CustomerRef] = field(default_factory=list)  # the question names several customers
-    unknown_customer: str | None = None  # looks like a customer, but is not in the database
+    candidates: list[CustomerRef] = field(default_factory=list)
+    unknown_customer: str | None = None  # not in the database
 
 
 def resolve_context(session: Session, question: str, selected_customer_id: int | None) -> QuestionContext:
-    """A customer named in the question wins over the customer selected in the UI."""
+    # a customer named in the question wins over the one selected in the UI
     customers = load_customers(session)
 
     matches = find_by_name(customers, question)
@@ -41,8 +37,8 @@ def resolve_context(session: Session, question: str, selected_customer_id: int |
     if number:
         return context_for_id(customers, int(number[1]))
 
-    # "customer Globex": the capital letter shows that this is a name, but we did not find it.
-    # Say so, instead of silently answering about the selected customer.
+    # a capital letter looks like a name we do not know,
+    # so do not answer about the selected customer instead
     unknown_name = re.search(r"\b[Cc]ustomer\s+([A-Z]\w+)", question)
     if unknown_name:
         return QuestionContext(unknown_customer=unknown_name[1])
@@ -63,7 +59,7 @@ def find_by_name(customers: list[CustomerRef], question: str) -> list[CustomerRe
     if full_matches:
         return full_matches
 
-    # The first word is enough: "Acme" finds "Acme Corp".
+    # "acme" is enough to find "Acme Corp"
     words = re.findall(r"\w+", question)
     return [customer for customer in customers if first_word(customer.name) in words]
 

@@ -64,7 +64,7 @@ function Trends({ trends }: { trends: CustomerTrends }) {
 
   return (
     <>
-      {/* Two charts instead of one with two y-axes: logins and users have different scales. */}
+      {/* two charts, because logins and users have different scales */}
       <div className="charts">
         <TrendChart title="Logins per week" points={series("logins")} />
         <TrendChart title="Active users per week" points={series("active_users")} />

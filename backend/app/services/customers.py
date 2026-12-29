@@ -1,4 +1,4 @@
-"""Read-only customer queries, shared by the REST API and the agent tools."""
+"""Read-only queries for the API and the agent tools."""
 
 from datetime import date, timedelta
 
@@ -28,15 +28,14 @@ def get_customer(session: Session, customer_id: int) -> Customer:
 def list_customers(
     session: Session, search: str | None, risk_level: str | None, limit: int, offset: int
 ) -> tuple[list[dict], int]:
-    """One page of customers, plus the total number of matches (the page alone does not show it)."""
-    # Outer join, because customers without a prediction must stay in the list.
+    # outer join, because churned customers have no prediction
     query = (
         select(Customer, Subscription, ChurnPrediction)
         .join(Subscription)
         .outerjoin(ChurnPrediction, ChurnPrediction.customer_id == Customer.id)
     )
     if search:
-        # autoescape: a % typed by the user is searched as text and does not act as a wildcard.
+        # autoescape, so a % from the user is not a wildcard
         query = query.where(Customer.name.icontains(search, autoescape=True))
     if risk_level:
         query = query.where(ChurnPrediction.risk_level == risk_level)
@@ -57,7 +56,7 @@ def list_customers(
             "risk_score": None,
             "risk_level": None,
         }
-        if prediction is not None:  # churned customers have no prediction
+        if prediction is not None:
             item["risk_score"] = prediction.risk_score
             item["risk_level"] = prediction.risk_level
         items.append(item)
@@ -65,7 +64,6 @@ def list_customers(
 
 
 def get_high_risk_customers(session: Session, limit: int, min_risk: float) -> list[dict]:
-    """Active customers with the highest saved risk scores."""
     has_predictions = session.scalar(select(ChurnPrediction.customer_id).limit(1)) is not None
     if not has_predictions:
         raise NotReadyError("There are no predictions yet. Run `make train` first.")
@@ -115,7 +113,7 @@ def get_customer_profile(session: Session, customer_id: int) -> dict:
         "seats": subscription.seats,
         "mrr": subscription.mrr,
         "term_months": subscription.term_months,
-        # Churned customers have no current features and no prediction.
+        # churned customers have no current features and no prediction
         "metrics": features_to_dict(features) if features else None,
         "prediction": prediction_to_dict(prediction) if prediction else None,
     }
@@ -148,13 +146,9 @@ def prediction_to_dict(prediction: ChurnPrediction) -> dict:
     }
 
 
-# --- Trends ---
-
-
 def get_customer_trends(session: Session, customer_id: int, days: int) -> dict:
-    """Compare the last `days` days with the `days` before, plus weekly values for the charts."""
     customer = get_customer(session, customer_id)
-    # For a churned customer, the interesting period is the one before they left.
+    # for a churned customer, show the time before they left
     end = customer.churn_date or current_snapshot(session)
     start = end - timedelta(days=days)
     previous_start = start - timedelta(days=days)
@@ -165,7 +159,7 @@ def get_customer_trends(session: Session, customer_id: int, days: int) -> dict:
         "days": days,
         "period_start": start,
         "period_end": end,
-        # False = the customer joined during the earlier period, so the comparison is not fair.
+        # false if the customer joined during the earlier period
         "comparison_is_reliable": customer.signup_date <= previous_start,
         "changes": compare_periods(
             previous=get_period_totals(session, customer_id, previous_start, start),
@@ -180,7 +174,7 @@ def compare_periods(previous: dict, current: dict) -> list[dict]:
     for metric in current:
         old_value = previous[metric]
         new_value = current[metric]
-        change_pct = None  # a percentage makes no sense when the old value is 0
+        change_pct = None  # no percentage when the old value is 0
         if old_value > 0:
             change_pct = round((new_value / old_value - 1) * 100, 1)
         changes.append({"metric": metric, "previous": old_value, "current": new_value, "change_pct": change_pct})
@@ -188,7 +182,7 @@ def compare_periods(previous: dict, current: dict) -> list[dict]:
 
 
 def get_weekly_activity(session: Session, customer_id: int, end: date, weeks: int) -> list[dict]:
-    """Full weeks only, oldest first. An incomplete week would look like a drop in the chart."""
+    # full weeks only, because an incomplete week looks like a drop in the chart
     result = []
     for weeks_back in range(weeks, 0, -1):
         week_start = end - timedelta(days=7 * weeks_back)
@@ -203,11 +197,8 @@ def get_weekly_activity(session: Session, customer_id: int, end: date, weeks: in
     return result
 
 
-# In all functions below, `start` is included and `end` is not. So two periods that follow each
-# other never count the same day twice.
-
-
 def get_period_totals(session: Session, customer_id: int, start: date, end: date) -> dict:
+    # end is not included, so two periods never count the same day twice
     return {
         "logins": count_logins(session, customer_id, start, end),
         "active_users": count_active_users(session, customer_id, start, end),
@@ -225,7 +216,7 @@ def count_logins(session: Session, customer_id: int, start: date, end: date) -> 
         UsageEvent.event_date >= start,
         UsageEvent.event_date < end,
     )
-    return session.scalar(query) or 0  # SQL gives NULL (None) for the sum of zero rows
+    return session.scalar(query) or 0  # the sum of zero rows is NULL
 
 
 def count_active_users(session: Session, customer_id: int, start: date, end: date) -> int:
@@ -277,11 +268,7 @@ def count_failed_payments(session: Session, customer_id: int, start: date, end: 
     return session.scalar(query)
 
 
-# --- Dashboard ---
-
-
 def get_dashboard_summary(session: Session) -> dict:
-    # Every customer has exactly one subscription, so the join does not count anybody twice.
     all_active = (
         select(func.count(Customer.id), func.sum(Subscription.mrr))
         .join(Subscription)

@@ -1,4 +1,4 @@
-// These types mirror backend/app/api/schemas.py. Change both together.
+// same fields as backend/app/api/schemas.py, change both together
 
 export type RiskLevel = "low" | "medium" | "high";
 export type DraftStatus = "pending" | "approved" | "rejected";

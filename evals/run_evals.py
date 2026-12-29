@@ -1,10 +1,4 @@
-"""Run the fixed evaluation questions and report quality, speed and cost.
-
-Usage (from the backend folder):  python ../evals/run_evals.py [--min-pass-rate 1.0]
-
-A question passes when the tools, the status AND the expected words are all correct.
-The exit code is 1 when the pass rate is too low, so CI fails when the agent gets worse.
-"""
+"""Run the evaluation questions. The exit code is 1 if too few pass, so CI fails."""
 
 import argparse
 import json
@@ -24,10 +18,13 @@ from app.errors import AppError  # noqa: E402
 from app.models import RetentionDraft  # noqa: E402
 
 
+def used_expected_tools(case: dict, result: AgentResult) -> bool:
+    return sorted(result.state.tools_used) == sorted(case["expected_tools"])
+
+
 def check(case: dict, result: AgentResult) -> list[str]:
-    """Return the problems found. An empty list means the question passed."""
     problems = []
-    if sorted(result.state.tools_used) != sorted(case["expected_tools"]):
+    if not used_expected_tools(case, result):
         problems.append(f"tools: expected {case['expected_tools']}, got {result.state.tools_used}")
     if result.answer.status != case["expected_status"]:
         problems.append(f"status: expected {case['expected_status']}, got {result.answer.status}")
@@ -48,35 +45,31 @@ def main() -> int:
     args = parser.parse_args()
 
     cases = json.loads((EVALS_DIR / "questions.json").read_text())
-    rows, draft_ids, model = [], [], "unknown"
+    rows = []
+    draft_ids = []
+    model = "unknown"
     for case in cases:
+        row = {"id": case["id"], "problems": [], "tools_ok": False, "latency_ms": None, "cost": 0}
         try:
             result = run_agent(case["question"], case.get("customer_id"), source="eval")
         except AppError as exc:
-            rows.append(
-                {"id": case["id"], "problems": [f"error: {exc}"], "tools_ok": False, "latency_ms": None, "cost": 0}
-            )
+            row["problems"] = [f"error: {exc}"]
         else:
-            problems = check(case, result)
-            tools_ok = not any(problem.startswith("tools") for problem in problems)
-            rows.append(
-                {
-                    "id": case["id"],
-                    "problems": problems,
-                    "tools_ok": tools_ok,
-                    "latency_ms": result.latency_ms,
-                    "cost": result.estimated_cost_usd,
-                }
-            )
+            row["problems"] = check(case, result)
+            row["tools_ok"] = used_expected_tools(case, result)
+            row["latency_ms"] = result.latency_ms
+            row["cost"] = result.estimated_cost_usd
             model = f"{result.mode} ({result.model})"
             if result.state.draft_id:
                 draft_ids.append(result.state.draft_id)
-        status = "FAIL" if rows[-1]["problems"] else "pass"
+        rows.append(row)
+
+        status = "FAIL" if row["problems"] else "pass"
         print(f"{status}  #{case['id']:<3}{case['category']:<19}{case['question'][:70]}")
-        for problem in rows[-1]["problems"]:
+        for problem in row["problems"]:
             print(f"        {problem}")
 
-    # Do not leave test drafts in the Drafts view of the app.
+    # do not leave test drafts in the app
     with Session(get_engine()) as session:
         session.execute(delete(RetentionDraft).where(RetentionDraft.id.in_(draft_ids)))
         session.commit()

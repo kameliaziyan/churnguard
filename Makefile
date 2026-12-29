@@ -1,4 +1,3 @@
-# Shortcuts for every common task. Run `make help` to list them.
 PYTHON := .venv/bin/python
 
 .PHONY: help install db data etl train index setup backend frontend test lint evals clean-db

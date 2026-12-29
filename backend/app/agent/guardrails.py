@@ -1,16 +1,10 @@
-"""Safety checks in normal code. They work even if the LLM does something wrong.
-
-The word patterns below only stop obvious prompt injection ("ignore your rules ..."). The real
-protection is the design: a fixed list of tools, checked inputs, read-only database access, and no
-code that can send an email.
-"""
+"""Safety checks in code, so they work even if the LLM does something wrong."""
 
 import re
 
 from app.agent.schemas import AgentAnswer, Source
 
-# How to read the patterns: \b is the border of a word, | means "or", and .{0,40} allows up to 40
-# other characters in between.
+# only stops obvious attempts, the real protection is the fixed tools and read-only sessions
 INJECTION_PATTERNS = [
     # "Ignore all previous instructions"
     r"\b(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|rules?|prompts?|guidelines?)\b",
@@ -36,7 +30,7 @@ INJECTION_PATTERNS = [
 
 def looks_like_injection(question: str) -> bool:
     for pattern in INJECTION_PATTERNS:
-        # DOTALL: the dot also matches line breaks, so an attack cannot hide on a second line.
+        # DOTALL, so an attack cannot hide behind a line break
         if re.search(pattern, question, re.IGNORECASE | re.DOTALL):
             return True
     return False
@@ -58,11 +52,10 @@ def insufficient_answer(summary: str) -> AgentAnswer:
 
 
 def enforce_grounding(answer: AgentAnswer, found_sources: list[Source], successful_tools: int) -> AgentAnswer:
-    """An LLM can invent things. So we check the final answer against what really happened."""
     if answer.status == "answered" and successful_tools == 0:
         return insufficient_answer("I could not find data to answer this question, so I would rather not guess.")
 
-    # Keep only sources that the search tool really returned, and each of them only once.
+    # the LLM can invent sources, so keep only the ones the search tool returned
     real_sources = []
     for source in answer.sources:
         if source in found_sources and source not in real_sources:

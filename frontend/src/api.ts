@@ -11,7 +11,6 @@ import type {
 
 const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
-/** All requests go through here, so errors are handled in one place. */
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -24,7 +23,6 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
     throw new Error(`Cannot reach the API at ${API_URL}. Is the backend running?`);
   }
   if (!response.ok) {
-    // The backend always answers with {"error": {"message": ...}}.
     const data = await response.json().catch(() => null);
     throw new Error(data?.error?.message ?? `The request failed with status ${response.status}.`);
   }

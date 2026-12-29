@@ -13,7 +13,7 @@ const VIEWS: { id: View; label: string }[] = [
 
 export function App() {
   const [view, setView] = useState<View>("dashboard");
-  // Kept here, not in the views, so that it survives switching between views.
+  // kept here, so it is not lost when the view changes
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [chat, setChat] = useState<ChatEntry[]>([]);
 

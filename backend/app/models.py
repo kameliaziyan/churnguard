@@ -1,5 +1,3 @@
-"""Database tables. Groups: business data -> features and predictions -> knowledge base -> agent."""
-
 from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
@@ -9,16 +7,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-# Both embedding backends (local hashing and OpenAI) produce vectors of this size. It is the native
-# size of text-embedding-3-small, and large enough to keep hash collisions rare in offline mode.
+# size of text-embedding-3-small, the offline embeddings use it too
 EMBEDDING_DIM = 1536
 
 
 def customer_fk() -> Mapped[int]:
     return mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
-
-
-# --- Business data (written by the ETL pipeline) ---
 
 
 class Customer(Base):
@@ -52,8 +46,7 @@ class Subscription(Base):
 
 
 class UsageEvent(Base):
-    """One row per user, day and event type. `quantity` is how often it happened."""
-
+    # one row per user, day and event type
     __tablename__ = "usage_events"
     __table_args__ = (Index("ix_usage_customer_date", "customer_id", "event_date"),)
 
@@ -88,16 +81,8 @@ class Payment(Base):
     status: Mapped[str]
 
 
-# --- Features and predictions ---
-
-
 class CustomerFeatures(Base):
-    """What we knew about a customer on `snapshot_date`.
-
-    The newest snapshot is used for scoring and has no label yet. Older snapshots have a label
-    (did the customer churn in the following 60 days?) and are used for training.
-    """
-
+    # the newest snapshot has no label yet and is used for scoring, older ones are for training
     __tablename__ = "customer_features"
 
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
@@ -110,15 +95,14 @@ class CustomerFeatures(Base):
     feature_usage_score: Mapped[float]
     open_tickets: Mapped[int]
     negative_tickets_90d: Mapped[int]
-    avg_resolution_hours: Mapped[float | None]  # None = no ticket resolved in the last 90 days
+    avg_resolution_hours: Mapped[float | None]  # None = no resolved tickets
     failed_payments_90d: Mapped[int]
     days_to_renewal: Mapped[int]
     churned_next_60d: Mapped[bool | None]
 
 
 class ChurnPrediction(Base):
-    """Latest prediction per customer, so lists and dashboards do not re-run the model."""
-
+    # latest prediction per customer, so pages do not run the model
     __tablename__ = "churn_predictions"
 
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
@@ -128,9 +112,6 @@ class ChurnPrediction(Base):
     risk_level: Mapped[str]
     factors: Mapped[list[dict]] = mapped_column(JSONB)
     predicted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-# --- Knowledge base (RAG) ---
 
 
 class KnowledgeChunk(Base):
@@ -143,9 +124,6 @@ class KnowledgeChunk(Base):
     content: Mapped[str] = mapped_column(Text)
     embedding_model: Mapped[str]
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
-
-
-# --- Agent output ---
 
 
 class RetentionDraft(Base):
@@ -167,8 +145,6 @@ class RetentionDraft(Base):
 
 
 class AgentRun(Base):
-    """One row per question asked, for debugging, cost tracking and auditing."""
-
     __tablename__ = "agent_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True)

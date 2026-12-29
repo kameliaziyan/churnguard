@@ -1,12 +1,4 @@
-"""An offline replacement for the LLM, based on simple rules.
-
-It has the same methods as OpenAILLM and goes through the same loop, tools, search and logging. Only
-the "thinking" is replaced:
-- mock_rules.py chooses the tools with keywords,
-- mock_answers.py writes the answer with text templates.
-
-Like a real LLM, it has no memory. In every step it reads the whole conversation again.
-"""
+"""Offline replacement for the LLM: mock_rules.py picks the tools, mock_answers.py writes the answer."""
 
 import json
 import re
@@ -16,7 +8,7 @@ from app.agent.mock_rules import choose_action, plan_tools, simplify
 from app.agent.prompts import CONTEXT_PREFIX
 from app.agent.schemas import LLMStep, ToolCall
 
-# What to look for in the playbooks once we know which action fits.
+# playbook search for each action
 ACTION_SEARCHES = {
     "check_in_call": "choosing the right retention action check-in call",
     "training_session": "training session for low usage and falling logins",
@@ -39,7 +31,7 @@ class MockLLM:
 
         if allow_tools:
             for tool in plan_tools(question, context):
-                if tool not in results:  # the next planned tool that did not run yet
+                if tool not in results:
                     arguments = build_arguments(tool, question, context, results)
                     call_id = f"call_{len(results) + 1}"
                     return LLMStep(tool_calls=[ToolCall(call_id, tool, json.dumps(arguments))])
@@ -51,7 +43,6 @@ class MockLLM:
 
 
 def read_messages(messages: list[dict]) -> tuple[str, dict, dict]:
-    """Find the question, the context, and the result of every tool used so far."""
     question = ""
     context = {}
     tool_names = {}  # call id -> tool name
@@ -68,7 +59,7 @@ def read_messages(messages: list[dict]) -> tuple[str, dict, dict]:
             for call in message["tool_calls"]:
                 tool_names[call["id"]] = call["function"]["name"]
         elif role == "tool":
-            # A tool message has only the call id, so we look up the name that belongs to it.
+            # tool messages only have the call id
             name = tool_names[message["tool_call_id"]]
             results[name] = json.loads(content)
     return question, context, results
@@ -82,12 +73,12 @@ def build_arguments(tool: str, question: str, context: dict, results: dict) -> d
         return {"limit": limit, "min_risk": 0.6}
 
     if tool == "search_knowledge_base":
-        if "predict_churn" in results:  # the question is about an action for one customer
+        if "predict_churn" in results:  # an action for one customer
             action = choose_action(text, results["get_customer_profile"])
             return {"query": ACTION_SEARCHES[action]}
         return {"query": question[:300]}
 
-    # All other tools are about one customer.
+    # the other tools are about one customer
     arguments = {"customer_id": context["customer"]["id"]}
     if tool == "get_customer_trends":
         arguments["days"] = find_number(r"(\d+) days?", text, default=30, smallest=7, largest=180)
@@ -97,7 +88,7 @@ def build_arguments(tool: str, question: str, context: dict, results: dict) -> d
 
 
 def find_number(pattern: str, text: str, default: int, smallest: int, largest: int) -> int:
-    """Read a number like the 30 in "last 30 days" and keep it inside the range the tool accepts."""
+    # stay inside the range the tool accepts
     match = re.search(pattern, text)
     if match is None:
         return default

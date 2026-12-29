@@ -2,7 +2,7 @@ import type { RiskLevel } from "../types";
 
 const ICONS: Record<RiskLevel, string> = { high: "▲", medium: "◆", low: "●" };
 
-/** Icon and text carry the meaning too, so it does not depend on seeing the colour. */
+// icon and text, so it does not depend on the colour
 export function RiskBadge({ level, score }: { level: RiskLevel; score: number }) {
   return (
     <span className={`badge risk-${level}`}>

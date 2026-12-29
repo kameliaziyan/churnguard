@@ -1,9 +1,4 @@
-"""Train, evaluate and save the churn model:  python -m app.ml.train
-
-We evaluate with 5-fold cross-validation, GROUPED BY CUSTOMER. One customer appears in several
-snapshots. With a plain random split, the same customer could be in the training data and in the test
-data, and the scores would look better than they really are.
-"""
+"""Train, evaluate and save the churn model."""
 
 import hashlib
 import json
@@ -30,20 +25,18 @@ FOLDS = 5
 MODEL_PARAMS = {
     "n_estimators": 300,
     "min_samples_leaf": 8,  # avoids memorising single customers
-    "class_weight": "balanced",  # churn is rare, so make each churner count more
+    "class_weight": "balanced",  # churn is rare
     "random_state": 42,
 }
 
 
 def train() -> dict:
-    """Run all steps. Returns the version, the metrics and how many customers have each risk level."""
     with Session(get_engine()) as session:
         data = load_training_data(session)
         X = to_model_input(data)
         y = data["churned_next_60d"].astype(int)
 
-        # The metrics come from models that did not see the test customers.
-        # The final model then learns from all rows, because more data makes a better model.
+        # the metrics come from cross-validation, the final model learns from all rows
         metrics = cross_validate(X, y, customer_ids=data["customer_id"])
         model = new_model().fit(X, y)
 
@@ -52,7 +45,7 @@ def train() -> dict:
             "trained_at": datetime.now(UTC).isoformat(),
             "metrics": metrics,
         }
-        # A "typical customer who stayed". predict.py compares customers with it to explain scores.
+        # typical customer who stayed, predict.py uses it to explain scores
         typical_values = X[y == 0].median()
         save_model(model, typical_values, info)
 
@@ -64,7 +57,7 @@ def train() -> dict:
 
 
 def load_training_data(session: Session) -> pd.DataFrame:
-    """Only snapshots with a known outcome. The newest snapshot has none yet."""
+    # the newest snapshot has no outcome yet
     query = (
         select(CustomerFeatures.__table__)
         .where(CustomerFeatures.churned_next_60d.is_not(None))
@@ -77,20 +70,15 @@ def load_training_data(session: Session) -> pd.DataFrame:
 
 
 def new_model() -> Pipeline:
-    """The imputer fills missing values with the median. Being part of the pipeline, it only learns
-    the median from the training rows of each fold."""
+    # the imputer is inside the pipeline, so it only learns from the training rows (data leakage)
     return make_pipeline(SimpleImputer(strategy="median"), RandomForestClassifier(**MODEL_PARAMS, n_jobs=2))
 
 
-# --- Evaluation ---
-
-
 def cross_validate(X: pd.DataFrame, y: pd.Series, customer_ids: pd.Series) -> dict:
-    """Score every row with a model that never saw that customer, then calculate the metrics."""
     scores = pd.Series(0.0, index=X.index)
     auc_per_fold = []
 
-    # Stratified = every fold has a similar share of churners. Group = a customer is in one fold only.
+    # grouped by customer, so nobody is in both training and test data (data leakage)
     folds = StratifiedGroupKFold(n_splits=FOLDS, shuffle=True, random_state=42)
     for train_rows, test_rows in folds.split(X, y, groups=customer_ids):
         model = new_model().fit(X.iloc[train_rows], y.iloc[train_rows])
@@ -112,27 +100,21 @@ def cross_validate(X: pd.DataFrame, y: pd.Series, customer_ids: pd.Series) -> di
 
 
 def threshold_metrics(y: pd.Series, scores: pd.Series, threshold: float) -> dict:
-    """What happens if we contact every customer with a score of at least `threshold`?"""
     is_flagged = scores >= threshold
     return {
         "threshold": threshold,
         "flagged_rows": int(is_flagged.sum()),
-        # Precision: how many of the flagged customers really churned?
         "precision": round_metric(precision_score(y, is_flagged, zero_division=0)),
-        # Recall: how many of the churned customers did we flag?
         "recall": round_metric(recall_score(y, is_flagged)),
     }
 
 
 def round_metric(value) -> float:
-    return round(float(value), 4)  # float(): numpy numbers cannot be saved as JSON
-
-
-# --- Saving ---
+    return round(float(value), 4)  # numpy numbers cannot be saved as JSON
 
 
 def make_version(data: pd.DataFrame) -> str:
-    """Same data and settings -> same version. A change in either one gives a new version."""
+    # same data and settings give the same version
     content = data.to_csv(index=False) + json.dumps(MODEL_PARAMS)
     fingerprint = hashlib.sha256(content.encode()).hexdigest()
     newest_snapshot = data["snapshot_date"].max().strftime("%Y%m%d")
@@ -145,7 +127,7 @@ def save_model(model: Pipeline, typical_values: pd.Series, info: dict) -> None:
     version = info["version"]
     content = {"version": version, "model": model, "typical_values": typical_values}
     joblib.dump(content, artifacts_dir / f"{version}.joblib")
-    # latest.json tells predict.py which model file to load.
+    # predict.py reads this to find the model file
     (artifacts_dir / "latest.json").write_text(json.dumps(info, indent=2))
 
 

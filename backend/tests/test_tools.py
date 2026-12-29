@@ -39,11 +39,11 @@ def test_get_customer_trends(ready_app):
     trends = run("get_customer_trends", customer_id=1, days=30).data
     assert len(trends["weekly"]) == 4
     logins = next(change for change in trends["changes"] if change["metric"] == "logins")
-    assert logins["current"] < logins["previous"]  # Acme is generated with falling usage
+    assert logins["current"] < logins["previous"]  # Acme has falling usage in the test data
 
 
 def test_trends_and_profile_agree(ready_app):
-    """The same number is calculated with pandas (features) and with SQL (trends)."""
+    # features use pandas and trends use SQL, both must give the same number
     profile = run("get_customer_profile", customer_id=1).data
     trends = run("get_customer_trends", customer_id=1, days=30).data
     current = {change["metric"]: change["current"] for change in trends["changes"]}
@@ -67,7 +67,7 @@ def test_draft_is_saved_as_pending(session):
     draft = session.get(RetentionDraft, result.data["draft_id"])
     assert (draft.status, draft.customer_id, draft.decided_at) == ("pending", 1, None)
     assert "Acme Corp" in draft.subject
-    assert "risk" not in draft.body.lower()  # customers must never read about their risk score
+    assert "risk" not in draft.body.lower()  # customers must not see their risk score
 
 
 def test_no_draft_for_churned_customers(session, churned_customer_id):

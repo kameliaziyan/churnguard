@@ -1,5 +1,3 @@
-"""Agent behaviour in mock mode, plus loop safety tests with scripted fake LLMs."""
-
 import json
 
 import pytest
@@ -26,12 +24,14 @@ def tool(name: str, **arguments) -> LLMStep:
 
 
 class ScriptedLLM:
-    """Plays back a fixed list of steps and repeats the last one."""
-
-    mode, model = "mock", "scripted"
+    # plays a fixed list of steps and repeats the last one
+    mode = "mock"
+    model = "scripted"
 
     def __init__(self, *steps):
-        self.steps, self.calls, self.messages = steps, 0, []
+        self.steps = steps
+        self.calls = 0
+        self.messages = []
 
     def next_step(self, messages, allow_tools):
         step = self.steps[min(self.calls, len(self.steps) - 1)]
@@ -43,9 +43,6 @@ class ScriptedLLM:
 
     def estimate_cost(self, prompt_tokens, completion_tokens):
         return (prompt_tokens + completion_tokens) / 1000
-
-
-# --- The four example questions ---
 
 
 def test_question_1_high_risk_customers():
@@ -74,9 +71,6 @@ def test_question_4_draft_needs_approval(session):
     draft = session.get(RetentionDraft, result.state.draft_id)
     assert draft.status == "pending"
     assert "Nothing has been sent" in result.answer.summary
-
-
-# --- Missing data, out-of-scope questions and prompt injection ---
 
 
 @pytest.mark.parametrize(
@@ -140,14 +134,11 @@ def test_missing_data_is_admitted(question, customer_id, expected_text):
     assert expected_text in result.answer.summary
 
 
-# --- Safety of the loop, whatever the LLM does ---
-
-
 def test_loop_stops_after_six_steps():
     llm = ScriptedLLM(tool("get_customer_profile", customer_id=1))
     result = run_agent("Tell me about Acme", llm=llm)
     assert llm.calls == get_settings().agent_max_steps == 6
-    assert len(result.state.tools_used) == 5  # the last step is reserved for the answer
+    assert len(result.state.tools_used) == 5  # the last step is only for the answer
     assert result.answer.status == "insufficient_data"
 
 
@@ -173,9 +164,6 @@ def test_only_one_draft_per_question(session):
     draft = tool("draft_retention_action", customer_id=1, action_type="check_in_call")
     run_agent("Draft an email to Acme", llm=ScriptedLLM(draft, draft, final()))
     assert session.scalar(select(func.count(RetentionDraft.id))) == before + 1
-
-
-# --- Logging ---
 
 
 def test_run_is_logged_with_tokens_and_cost(session):

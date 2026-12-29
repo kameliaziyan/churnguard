@@ -1,5 +1,3 @@
-"""Load the trained model and predict churn risk, with reasons in plain language."""
-
 import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -28,7 +26,7 @@ class Prediction:
     model_version: str
     risk_score: float
     risk_level: str
-    factors: list[dict]  # [{"feature", "description", "impact"}], most important first
+    factors: list[dict]  # [{"feature", "description", "impact"}], strongest first
 
 
 def risk_level(score: float) -> str:
@@ -39,11 +37,8 @@ def risk_level(score: float) -> str:
     return "low"
 
 
-# --- Loading ---
-
-
 def load_model() -> dict:
-    """Read latest.json on every call, so a newly trained model is used without a restart."""
+    # read latest.json every time, so a new model works without a restart
     artifacts_dir = get_settings().artifacts_dir
     latest_file = artifacts_dir / "latest.json"
     if not latest_file.exists():
@@ -52,13 +47,13 @@ def load_model() -> dict:
     return load_model_file(artifacts_dir / f"{version}.joblib")
 
 
-@lru_cache(maxsize=2)  # reading the file is slow, so Python remembers the last two results
+@lru_cache(maxsize=2)  # reading the file is slow
 def load_model_file(path: Path) -> dict:
     return joblib.load(path)
 
 
 def current_snapshot(session: Session) -> date:
-    """The dataset's "today": the newest date for which features exist."""
+    # "today" in the dataset
     snapshot = session.scalar(select(func.max(CustomerFeatures.snapshot_date)))
     if snapshot is None:
         raise NotReadyError("There is no customer data. Run `make data` and `make etl` first.")
@@ -72,11 +67,7 @@ def load_current_features(session: Session, customer_id: int | None) -> pd.DataF
     return pd.read_sql(query, session.connection())
 
 
-# --- Predicting ---
-
-
 def score_customers(session: Session, customer_id: int | None = None) -> list[Prediction]:
-    """Score one customer, or all active customers. This does not write to the database."""
     saved_model = load_model()
     data = load_current_features(session, customer_id)
     if data.empty:
@@ -85,7 +76,7 @@ def score_customers(session: Session, customer_id: int | None = None) -> list[Pr
         )
 
     X = to_model_input(data)
-    # predict_proba returns two columns: probability of "stays" and of "churns". We need the second.
+    # the second column is the probability of churn
     scores = saved_model["model"].predict_proba(X)[:, 1]
     impacts = calculate_impacts(saved_model, X, scores)
 
@@ -104,17 +95,9 @@ def score_customers(session: Session, customer_id: int | None = None) -> list[Pr
     return predictions
 
 
-# --- Explaining ---
-
-
 def calculate_impacts(saved_model: dict, X: pd.DataFrame, scores) -> pd.DataFrame:
-    """How much does each feature push the score up? One row per customer, one column per feature.
-
-    For each feature we ask the model: "What would the score be if only this value were typical?"
-    If the score drops a lot, the feature was important.
-
-    Limit: when two features carry the same information, each one alone looks less important.
-    """
+    # how much the score drops when one feature gets a typical value
+    # features with the same information look less important than they are
     impacts = pd.DataFrame(index=X.index)
     for feature in FEATURE_COLUMNS:
         changed = X.copy()
@@ -125,8 +108,7 @@ def calculate_impacts(saved_model: dict, X: pd.DataFrame, scores) -> pd.DataFram
 
 
 def top_factors(values: pd.Series, impacts: pd.Series) -> list[dict]:
-    """The most important reasons for one customer, in plain language."""
-    # "stable" keeps the original order when two impacts are equal, so results never change by chance.
+    # stable, so equal impacts always keep the same order
     strongest = impacts.sort_values(ascending=False, kind="stable").head(MAX_FACTORS)
 
     factors = []
@@ -136,9 +118,6 @@ def top_factors(values: pd.Series, impacts: pd.Series) -> list[dict]:
         description = describe_factor(feature, values[feature])
         factors.append({"feature": feature, "description": description, "impact": round(float(impact), 3)})
     return factors
-
-
-# --- Saving ---
 
 
 def save_predictions(session: Session, predictions: list[Prediction]) -> None:
@@ -152,5 +131,5 @@ def save_predictions(session: Session, predictions: list[Prediction]) -> None:
             factors=prediction.factors,
             predicted_at=datetime.now(UTC),
         )
-        session.merge(row)  # merge = update the row if the customer has one, otherwise insert it
+        session.merge(row)
     session.commit()

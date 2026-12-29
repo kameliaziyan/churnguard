@@ -1,9 +1,4 @@
-"""Split the markdown playbooks into chunks (small pieces of text).
-
-Why chunks? A whole document covers many topics, so its vector would be a vague average. One chunk
-per "## section" has one topic. This makes the search more precise, and the agent only gets the text
-it really needs.
-"""
+"""Split the playbooks into one chunk per "## section"."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,19 +24,18 @@ def chunk_folder(folder: Path) -> list[Chunk]:
 
 def chunk_markdown(source_file: str, markdown: str) -> list[Chunk]:
     parts = markdown.split("\n## ")
-    # The first part is the document title ("# Title"). Every other part is one section.
+    # the first part is the document title
     title = parts[0].strip().splitlines()[0].removeprefix("# ")
 
     chunks = []
     for part in parts[1:]:
-        section, _, body = part.partition("\n")  # the first line is the heading, the rest is the text
+        section, _, body = part.partition("\n")
         for text in split_long_text(body.strip()):
             chunks.append(Chunk(source_file, title, section.strip(), text))
     return chunks
 
 
 def split_long_text(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
-    """Collect paragraphs until the limit is reached, then start a new piece."""
     pieces = []
     current = ""
     for paragraph in text.split("\n\n"):

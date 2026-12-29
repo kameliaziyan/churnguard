@@ -1,5 +1,3 @@
-"""Everything the model needs to know about its input columns."""
-
 import pandas as pd
 
 FEATURE_COLUMNS = [
@@ -18,12 +16,11 @@ FEATURE_COLUMNS = [
 
 
 def to_model_input(features: pd.DataFrame) -> pd.DataFrame:
-    """Same columns, same order and same type for training and for prediction."""
+    # same columns and order for training and prediction
     return features[FEATURE_COLUMNS].astype(float)
 
 
 def describe_factor(feature: str, value: float) -> str:
-    """Turn a feature value into a sentence a Customer Success manager understands."""
     count = int(value)
     if feature == "login_change_pct":
         if value < 0:

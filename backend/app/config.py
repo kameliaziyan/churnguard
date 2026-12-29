@@ -1,5 +1,3 @@
-"""All settings in one place, read from environment variables or the project's .env file."""
-
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -32,7 +30,6 @@ class Settings(BaseSettings):
 
     @property
     def use_openai(self) -> bool:
-        """Decide between the real OpenAI API and the offline mock."""
         if self.llm_mode == "openai":
             if not self.openai_api_key:
                 raise RuntimeError("LLM_MODE=openai but OPENAI_API_KEY is empty. Set the key or use LLM_MODE=mock.")

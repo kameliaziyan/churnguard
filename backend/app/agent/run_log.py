@@ -1,5 +1,3 @@
-"""Save every agent run in the agent_runs table, for debugging, cost control and auditing."""
-
 from sqlalchemy.orm import Session
 
 from app.agent.schemas import AgentAnswer, RunState
@@ -17,7 +15,6 @@ def save_run(
     answer: AgentAnswer | None = None,
     error: str | None = None,
 ) -> int:
-    """Successful runs have an answer, failed runs have an error. Returns the id of the run."""
     run = AgentRun(
         source=source,
         question=question,

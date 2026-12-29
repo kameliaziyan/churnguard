@@ -35,7 +35,7 @@ def test_list_customers_with_pages(client):
 
 def test_filter_customers(client):
     assert [c["name"] for c in client.get("/customers", params={"search": "acme"}).json()["items"]] == ["Acme Corp"]
-    assert client.get("/customers", params={"search": "%"}).json()["total"] == 0  # % is not a wildcard here
+    assert client.get("/customers", params={"search": "%"}).json()["total"] == 0  # % is not a wildcard
     high = client.get("/customers", params={"risk_level": "high"}).json()["items"]
     assert high and all(c["risk_level"] == "high" for c in high)
 
@@ -84,7 +84,7 @@ def test_approve_and_reject(client, draft_id):
     assert (approved["status"], approved["decision_note"]) == ("approved", "Looks good")
     assert approved["decided_at"]
 
-    # A decision is final.
+    # a decision is final
     response = client.post(f"/drafts/{draft_id}/reject")
     assert (response.status_code, error_code(response)) == (409, "conflict")
 
@@ -118,7 +118,8 @@ def test_errors_share_one_format(client, method, path, body, status, code):
 
 def test_llm_failure_gives_502(client, monkeypatch):
     class BrokenLLM:
-        mode, model = "openai", "broken"
+        mode = "openai"
+        model = "broken"
 
         def next_step(self, messages, allow_tools):
             raise LLMError("provider is down")

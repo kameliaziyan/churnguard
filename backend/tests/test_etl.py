@@ -16,9 +16,6 @@ def rows_with(report: QualityReport, problem: str) -> int:
     return sum(issue["rows"] for issue in report.issues if issue["problem"] == problem)
 
 
-# --- Cleaning ---
-
-
 def test_usage_cleaning_drops_each_kind_of_bad_row():
     raw = pd.DataFrame(
         [
@@ -57,13 +54,9 @@ def test_payments_with_unknown_status_are_dropped():
     assert clean_payments(raw, IDS, QualityReport())["payment_id"].tolist() == [1]
 
 
-# --- Feature building ---
-
-
 @pytest.fixture
 def tiny_tables() -> dict[str, pd.DataFrame]:
-    """One customer with hand-written events, so the right answers can be calculated by hand."""
-
+    # small enough to calculate the right answers by hand
     def frame(columns, rows, dates):
         df = pd.DataFrame(rows, columns=columns)
         return df.assign(**{column: pd.to_datetime(df[column]) for column in dates})
@@ -141,9 +134,6 @@ def test_next_renewal(start, term, today, expected):
     assert next_renewal(pd.Timestamp(start), term, pd.Timestamp(today)) == pd.Timestamp(expected)
 
 
-# --- The whole pipeline ---
-
-
 def test_report_counts_real_problems(etl_report):
     assert rows_with(etl_report, "duplicate event_id") > 0
     assert rows_with(etl_report, "missing mrr") > 0
@@ -163,13 +153,13 @@ def test_pipeline_is_idempotent_and_keeps_drafts(session):
         return [*counts, session.scalar(text(checksum))]
 
     before = snapshot()
-    session.rollback()  # release locks before the pipeline runs in its own transaction
+    session.rollback()  # release locks before the pipeline runs
     run_pipeline()
     assert snapshot() == before
     assert session.get(RetentionDraft, draft_id) is not None
 
     session.rollback()
-    train()  # the pipeline cleared the predictions; restore them for the other tests
+    train()  # the pipeline deleted the predictions, other tests need them
 
 
 def test_current_snapshot_contains_only_active_customers(session):

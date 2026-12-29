@@ -1,4 +1,4 @@
-"""Test the OpenAI client without network access or a key, by faking the HTTP server."""
+"""Test the OpenAI client with a fake HTTP server."""
 
 import json
 
@@ -14,7 +14,6 @@ ANSWER = {"status": "answered", "summary": "Hi", "evidence": [], "sources": [], 
 
 
 def make_llm(message: dict, status: int = 200) -> tuple[OpenAILLM, list[dict]]:
-    """An OpenAILLM whose HTTP requests are recorded and answered with `message`."""
     requests = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -54,7 +53,7 @@ def test_final_answer_is_parsed_and_cost_is_calculated():
     step = llm.next_step([{"role": "user", "content": "Hi"}], allow_tools=False)
     assert step.answer.summary == "Hi"
     assert requests[0]["tool_choice"] == "none"
-    # 1000 tokens at 0.75 USD and 100 tokens at 4.50 USD per million (the default prices)
+    # 1000 tokens at 0.75 USD and 100 tokens at 4.50 USD per million
     assert llm.estimate_cost(step.prompt_tokens, step.completion_tokens) == pytest.approx(0.0012)
 
 

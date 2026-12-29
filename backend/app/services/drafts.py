@@ -1,4 +1,4 @@
-"""Create and decide on retention drafts. There is deliberately no function that sends anything."""
+"""Create and decide on drafts. Nothing here sends emails."""
 
 from typing import Literal
 
@@ -11,8 +11,7 @@ from app.services.customers import get_customer
 
 ActionType = Literal["check_in_call", "training_session", "support_escalation", "payment_assistance", "renewal_offer"]
 
-# action type -> (subject, main paragraph). They follow the Customer Communication Policy: friendly,
-# one clear next step, no mention of risk scores, no promised discounts or credits.
+# action -> (subject, text), no risk scores and no promised discounts (communication policy)
 EMAIL_TEMPLATES: dict[str, tuple[str, str]] = {
     "check_in_call": (
         "How are things going at {company}?",
@@ -64,7 +63,7 @@ def create_draft(session: Session, customer_id: int, action_type: ActionType) ->
 
 
 def explain_reason(prediction: ChurnPrediction | None) -> str:
-    """Shown to the person who approves the draft. It is not part of the email."""
+    # for the person who approves the draft, not part of the email
     if prediction is None:
         return "No prediction was available when this draft was created."
     descriptions = [factor["description"] for factor in prediction.factors]
@@ -82,12 +81,7 @@ def list_drafts(session: Session, status: str | None) -> list[RetentionDraft]:
 def decide_draft(
     session: Session, draft_id: int, decision: Literal["approved", "rejected"], note: str | None
 ) -> RetentionDraft:
-    """Approve or reject a pending draft.
-
-    Why not read the draft, check the status in Python and then save it? Two people could click at
-    the same moment, and both would read "pending". Here the check is part of the UPDATE itself, so
-    the database lets only one of them win.
-    """
+    # the UPDATE checks for "pending", so two people cannot decide the same draft
     query = (
         update(RetentionDraft)
         .where(RetentionDraft.id == draft_id, RetentionDraft.status == "pending")

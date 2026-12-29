@@ -18,7 +18,7 @@ export function Dashboard({ customerId, onSelect, onAskAgent }: Props) {
   if (!summary.data || !highRisk.data) return <p className="muted">Loading…</p>;
 
   const { active_customers, high_risk_customers, total_mrr, mrr_at_risk, as_of } = summary.data;
-  // Until the user picks a customer, show the one with the highest risk.
+  // show the customer with the highest risk until one is selected
   const shownId = customerId ?? highRisk.data[0]?.id;
 
   return (

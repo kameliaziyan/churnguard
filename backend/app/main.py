@@ -1,5 +1,3 @@
-"""FastAPI application. Run with: uvicorn app.main:app --reload"""
-
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,7 +13,7 @@ from app.errors import register_error_handlers
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    init_db()  # so that a fresh database gives clear "not ready" errors instead of missing tables
+    init_db()  # so a fresh database gives "not ready" errors instead of missing tables
     yield
 
 
@@ -23,7 +21,7 @@ app = FastAPI(
     title="ChurnGuard API",
     version="1.0.0",
     lifespan=lifespan,
-    # Shows our error format in /docs for every endpoint.
+    # shows the error format in /docs
     responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
 )
 app.add_middleware(

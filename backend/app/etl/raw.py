@@ -1,7 +1,4 @@
-"""Step 1: load the CSV files into raw_* tables without changing anything.
-
-Every raw column is text. This way even broken values can be loaded, and we can look at them with SQL.
-"""
+"""Load the CSV files into raw_* tables as they are."""
 
 import json
 from datetime import date
@@ -16,7 +13,7 @@ TABLE_NAMES = ["customers", "subscriptions", "usage_events", "support_tickets", 
 
 
 def read_as_of_date(raw_dir: Path) -> date:
-    """The dataset has its own "today". All features are calculated relative to it."""
+    # the dataset has its own "today"
     metadata_file = raw_dir / "metadata.json"
     if not metadata_file.exists():
         raise NotReadyError(f"No raw data in {raw_dir}. Run `make data` first.")
@@ -26,9 +23,8 @@ def read_as_of_date(raw_dir: Path) -> date:
 
 def load_raw_tables(connection: Connection, raw_dir: Path) -> None:
     for name in TABLE_NAMES:
-        # dtype=str: pandas must not guess types here, because cleaning is a separate step.
+        # keep everything as text, so broken values can be loaded too
         df = pd.read_csv(raw_dir / f"{name}.csv", dtype=str)
-        # "replace" creates the table again, so running this twice does not add the rows twice.
         df.to_sql(f"raw_{name}", connection, if_exists="replace", index=False)
 
 

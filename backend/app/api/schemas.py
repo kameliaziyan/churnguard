@@ -1,5 +1,3 @@
-"""Response and request bodies of the REST API. They also generate the docs at /docs."""
-
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -18,7 +16,7 @@ class Factor(BaseModel):
 
 
 class PredictionOut(BaseModel):
-    # "model_" is a reserved prefix in Pydantic; this allows the field name model_version.
+    # allows the name model_version, because Pydantic reserves "model_"
     model_config = ConfigDict(protected_namespaces=(), from_attributes=True)
 
     risk_score: float

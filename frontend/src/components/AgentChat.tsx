@@ -42,7 +42,7 @@ export function AgentChat({ customerId, onSelectCustomer, entries, setEntries, o
     try {
       const response = await api.chat(text, customerId);
       update({ response });
-      // Remember the customer, so that "this customer" works in the next question.
+      // so "this customer" works in the next question
       if (response.customer) onSelectCustomer(response.customer.id);
     } catch (reason) {
       update({ error: (reason as Error).message });

@@ -9,7 +9,7 @@ from app.services import drafts
 
 router = APIRouter(prefix="/drafts", tags=["drafts"])
 
-# The upper limit is the largest number that fits into a PostgreSQL INTEGER column.
+# largest PostgreSQL INTEGER
 DraftId = Annotated[int, Path(gt=0, le=2_147_483_647)]
 
 
@@ -35,7 +35,6 @@ def list_drafts(session: DbSession, status: DraftStatus | None = None):
     return [to_response(draft) for draft in drafts.list_drafts(session, status)]
 
 
-# The body is optional: a decision without a note is fine.
 @router.post("/{draft_id}/approve", response_model=DraftOut)
 def approve_draft(draft_id: DraftId, session: DbSession, body: DecisionRequest | None = None):
     """Mark a draft as approved. This only records the decision; the app has no way to send email."""

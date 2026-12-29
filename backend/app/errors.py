@@ -1,4 +1,4 @@
-"""One error format for the whole API: {"error": {"code", "message", "details"}}."""
+"""All API errors look like {"error": {"code", "message", "details"}}."""
 
 import logging
 
@@ -12,8 +12,6 @@ logger = logging.getLogger("churnguard")
 
 
 class AppError(Exception):
-    """Base class for expected errors. Subclasses choose the HTTP status and code."""
-
     status_code = 400
     code = "bad_request"
 
@@ -33,15 +31,12 @@ class ConflictError(AppError):
 
 
 class NotReadyError(AppError):
-    """The data, model or index has not been built yet."""
-
+    # data, model or index was not built yet
     status_code = 503
     code = "not_ready"
 
 
 class LLMError(AppError):
-    """The LLM provider failed or returned something unusable."""
-
     status_code = 502
     code = "llm_error"
 
@@ -68,6 +63,6 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     def handle_unexpected_error(request: Request, exc: Exception):
-        # Log the details for developers, but never leak them to the client.
+        # log the details, but do not send them to the client
         logger.exception("Unexpected error on %s %s", request.method, request.url.path)
         return error_response(500, "internal_error", "Something went wrong on the server.")

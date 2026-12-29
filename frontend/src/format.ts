@@ -7,7 +7,7 @@ export const formatDate = (iso: string) =>
 export const formatShortDate = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso));
 
-/** "support_escalation" -> "Support escalation" */
+// "support_escalation" -> "Support escalation"
 export const formatLabel = (name: string) => {
   const words = name.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);

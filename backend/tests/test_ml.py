@@ -9,7 +9,7 @@ def test_training_reports_metrics_and_beats_random_guessing(training_info):
     metrics = training_info["metrics"]
     assert 0.6 < metrics["roc_auc"] <= 1
     assert metrics["at_high_threshold"].keys() == {"threshold", "flagged_rows", "precision", "recall"}
-    # Finding churners among flagged customers must be easier than picking customers at random.
+    # better than picking customers at random
     assert metrics["at_medium_threshold"]["precision"] > metrics["churn_rate"]
 
 

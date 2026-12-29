@@ -1,5 +1,3 @@
-"""What the LLM is told. The mock ignores SYSTEM_PROMPT but reads the same context message."""
-
 import json
 from dataclasses import asdict
 

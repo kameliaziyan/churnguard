@@ -1,8 +1,4 @@
-"""The allowlist of tools. The agent can use the tools in this file and nothing else.
-
-A tool is a normal Python function plus a description. The LLM never runs code itself: it only says
-"call this tool with these arguments", and execute_tool() decides whether that is allowed.
-"""
+"""The agent can only use the tools in this file."""
 
 import json
 import time
@@ -24,8 +20,8 @@ from app.tools import schemas
 @dataclass
 class Tool:
     name: str
-    description: str  # the LLM reads this to decide when to use the tool
-    input_model: type[schemas.ToolInput]  # the Pydantic class that checks the arguments
+    description: str  # the LLM reads this
+    input_model: type[schemas.ToolInput]
     function: Callable
     writes: bool = False
 
@@ -35,9 +31,6 @@ class ToolResult:
     ok: bool
     data: dict  # the result, or {"error": "..."}
     latency_ms: float
-
-
-# --- The six tools ---
 
 
 def get_high_risk_customers(session: Session, args: schemas.HighRiskInput) -> dict:
@@ -117,17 +110,11 @@ TOOL_LIST = [
         writes=True,
     ),
 ]
-TOOLS = {tool.name: tool for tool in TOOL_LIST}  # to find a tool by its name
-
-
-# --- Running a tool ---
+TOOLS = {tool.name: tool for tool in TOOL_LIST}
 
 
 def execute_tool(name: str, arguments: str) -> ToolResult:
-    """Check and run one tool call. `arguments` is JSON text written by the LLM.
-
-    Errors are returned as data and not raised. The LLM can then read the error and correct itself.
-    """
+    # errors go back to the LLM as data, so it can correct itself
     started = time.perf_counter()
     try:
         tool = find_tool(name)
@@ -138,7 +125,7 @@ def execute_tool(name: str, arguments: str) -> ToolResult:
         data = {"error": exc.message}
         ok = False
     latency_ms = round((time.perf_counter() - started) * 1000, 1)
-    # jsonable_encoder turns dates into text, because JSON has no date type.
+    # JSON has no dates
     return ToolResult(ok, jsonable_encoder(data), latency_ms)
 
 
@@ -149,7 +136,6 @@ def find_tool(name: str) -> Tool:
 
 
 def parse_arguments(tool: Tool, arguments: str) -> schemas.ToolInput:
-    """Never trust what the LLM writes: Pydantic checks names, types and ranges."""
     try:
         return tool.input_model.model_validate(json.loads(arguments))
     except json.JSONDecodeError as exc:
@@ -163,7 +149,7 @@ def parse_arguments(tool: Tool, arguments: str) -> schemas.ToolInput:
 
 
 def run_tool(tool: Tool, args: schemas.ToolInput) -> dict:
-    # Only a tool that must write gets a session that can write.
+    # only tools that write get a session that can write
     if tool.writes:
         with Session(get_engine()) as session:
             return tool.function(session, args)

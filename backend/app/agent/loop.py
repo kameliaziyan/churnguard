@@ -1,7 +1,4 @@
-"""The agent loop: ask the LLM, run the tool it wants, show it the result, repeat.
-
-safety check -> find the customer -> [LLM -> tool] at most 6 steps -> check the answer -> log the run
-"""
+"""Agent loop: ask the LLM, run the tool it wants, send back the result, repeat."""
 
 import json
 import time
@@ -21,15 +18,13 @@ MAX_TRACE_OUTPUT_CHARS = 1500
 
 
 def get_llm():
-    """Both classes have the same methods, so the loop does not need to know which one it uses."""
     if get_settings().use_openai:
         return OpenAILLM()
     return MockLLM()
 
 
 def run_agent(question: str, customer_id: int | None = None, source: str = "api", llm=None) -> AgentResult:
-    """Answer one question and log the run. Tests can pass their own fake `llm`."""
-    if llm is None:
+    if llm is None:  # tests pass their own
         llm = get_llm()
     state = RunState()
     started = time.perf_counter()
@@ -37,7 +32,7 @@ def run_agent(question: str, customer_id: int | None = None, source: str = "api"
     try:
         answer = answer_question(question, customer_id, llm, state)
     except Exception as exc:
-        # Log failed runs too, because those are the ones we need to look at. Then pass the error on.
+        # log failed runs too
         error = f"{type(exc).__name__}: {exc}"
         save_run(question, source, llm, state, milliseconds_since(started), run_cost(llm, state), error=error)
         raise
@@ -59,14 +54,12 @@ def answer_question(question: str, customer_id: int | None, llm, state: RunState
         state.customer = context.customer
         state.add_trace("context", f"Customer: {context.customer.name} (id {context.customer.id})")
 
-    # The LLM has no memory. In every step we send the whole conversation again, and it grows with
-    # each tool call and each tool result.
+    # the LLM has no memory, so every step sends the whole conversation
     messages = first_messages(question, context)
     max_steps = get_settings().agent_max_steps
 
     for step_number in range(1, max_steps + 1):
-        # The step limit stops an LLM that repeats itself forever. In the last step, tools are
-        # switched off, so the LLM must answer with what it has.
+        # step limit: no tools in the last step, so the LLM must answer and cannot loop forever
         tools_allowed = step_number < max_steps
         step = llm.next_step(messages, allow_tools=tools_allowed)
         state.add_tokens(step)
@@ -80,14 +73,14 @@ def answer_question(question: str, customer_id: int | None, llm, state: RunState
             state.add_trace("answer", f"Final answer ({step.answer.status})")
             return enforce_grounding(step.answer, state.found_sources, state.successful_tools)
         else:
-            break  # no answer, and no tool call that we may run
+            break
 
     state.add_trace("answer", "Stopped without an answer", ok=False)
     return insufficient_answer("I could not finish this within the step limit. Please ask a more specific question.")
 
 
 def tool_call_message(tool_calls: list[ToolCall]) -> dict:
-    """Repeat the LLM's own request in the format that OpenAI expects."""
+    # the format OpenAI expects
     calls = []
     for call in tool_calls:
         function = {"name": call.name, "arguments": call.arguments}
@@ -96,7 +89,6 @@ def tool_call_message(tool_calls: list[ToolCall]) -> dict:
 
 
 def run_tool(call: ToolCall, state: RunState) -> ToolResult:
-    """Run one tool and remember what happened."""
     if call.name == "draft_retention_action" and state.draft_id is not None:
         result = ToolResult(ok=False, data={"error": "Only one draft per question is allowed."}, latency_ms=0.0)
     else:

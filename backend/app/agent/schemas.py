@@ -1,5 +1,3 @@
-"""Data types used by the agent."""
-
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -8,9 +6,6 @@ from pydantic import BaseModel, Field
 from app.agent.context import CustomerRef
 
 AnswerStatus = Literal["answered", "insufficient_data", "out_of_scope", "refused"]
-
-
-# --- The final answer ---
 
 
 class Source(BaseModel):
@@ -28,9 +23,6 @@ class AgentAnswer(BaseModel):
     recommended_action: str | None = Field(description="One concrete next step, or null")
 
 
-# --- One decision of the LLM ---
-
-
 @dataclass
 class ToolCall:
     id: str
@@ -40,26 +32,19 @@ class ToolCall:
 
 @dataclass
 class LLMStep:
-    """The LLM either wants to call tools or gives the final answer."""
-
-    # field(default_factory=list) gives every object its own new list.
+    # either tool calls or the final answer
     tool_calls: list[ToolCall] = field(default_factory=list)
     answer: AgentAnswer | None = None
-    prompt_tokens: int | None = None  # the mock does not use tokens
+    prompt_tokens: int | None = None  # empty for the mock
     completion_tokens: int | None = None
-
-
-# --- One complete run ---
 
 
 @dataclass
 class RunState:
-    """Everything that happens while one question is answered. It is shown in the UI and logged."""
-
     trace: list[dict] = field(default_factory=list)
     tools_used: list[str] = field(default_factory=list)
     successful_tools: int = 0
-    found_sources: list[Source] = field(default_factory=list)  # playbook sections found by the search tool
+    found_sources: list[Source] = field(default_factory=list)
     customer: CustomerRef | None = None
     draft_id: int | None = None
     prompt_tokens: int | None = None

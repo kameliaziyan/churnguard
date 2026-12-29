@@ -6,19 +6,18 @@ interface Point {
   value: number;
 }
 
-// Size of the drawing in SVG units. The browser scales it to the available width.
+// SVG units, the browser scales them to the available width
 const WIDTH = 330;
 const HEIGHT = 170;
 const MARGIN = { top: 16, right: 34, bottom: 26, left: 34 };
 
-/** A tidy top for the axis whose half is a whole number too, because we also label the middle. */
+// round number for the top of the axis, its half must be whole too for the middle label
 function niceMaximum(value: number): number {
   const half = Math.max(value / 2, 1);
   const step = Math.max(10 ** Math.floor(Math.log10(half)) / 2, 1);
   return 2 * Math.ceil(half / step) * step;
 }
 
-/** A small line chart in plain SVG: one series, hover or arrow keys to read exact values. */
 export function TrendChart({ title, points }: { title: string; points: Point[] }) {
   const titleId = useId();
   const [active, setActive] = useState<number | null>(null);
@@ -91,7 +90,7 @@ export function TrendChart({ title, points }: { title: string; points: Point[] }
             className="tooltip"
             style={{
               left: `${(x(active) / WIDTH) * 100}%`,
-              // Keep the tooltip inside the chart at both ends.
+              // keep the tooltip inside the chart
               transform: `translateX(${active > last / 2 ? "calc(-100% - 10px)" : "10px"})`,
             }}
           >

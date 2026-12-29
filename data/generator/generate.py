@@ -1,17 +1,7 @@
-"""Generate a reproducible, synthetic SaaS dataset as CSV files.
+"""Generate a synthetic SaaS dataset as CSV files.
 
-Usage:  python data/generator/generate.py [--customers 500] [--seed 42] [--out data/raw]
-
-How churn is simulated
-----------------------
-Some customers go through a "trouble episode". While it lasts, a hidden `severity` between 0 and 1
-rises and then fades. Severity does two things:
-  1. it changes behaviour we can observe (fewer logins, more negative tickets, failed payments);
-  2. some weeks later, it raises the weekly probability that the customer churns, even more so close
-     to renewal. This delay is realistic (people complain first and leave later), and it is what
-     makes an early warning possible at all.
-The model never sees severity. It has to infer it from behaviour, as it would in real life. Because
-churn is drawn at random, some troubled customers stay and some healthy ones leave.
+Troubled customers have a hidden severity. It changes their behaviour (logins, tickets, payments)
+and raises the chance of churn some weeks later. The severity is not written to the CSV files.
 """
 
 import argparse
@@ -22,92 +12,27 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# "Today" in the dataset. It is fixed so that everybody gets exactly the same data.
+# "today" in the dataset, fixed so everybody gets the same data
 AS_OF = date(2026, 12, 15)
 HISTORY_DAYS = 365
-CHURN_DELAY_DAYS = 42  # time between the first symptoms and the higher churn probability
+CHURN_DELAY_DAYS = 42  # days between the first symptoms and the higher churn risk
 
 INDUSTRIES = ["Retail", "Healthcare", "Finance", "Education", "Logistics", "Manufacturing"]
 COUNTRIES = ["Finland", "Germany", "France", "Spain", "Sweden", "Netherlands", "United Kingdom"]
 FIRST_NAMES = [
-    "Anna",
-    "Ben",
-    "Chloe",
-    "David",
-    "Elena",
-    "Farid",
-    "Grace",
-    "Hugo",
-    "Iris",
-    "Jonas",
-    "Lina",
-    "Omar",
-]
+    "Anna", "Ben", "Chloe", "David", "Elena", "Farid", "Grace", "Hugo", "Iris", "Jonas", "Lina", "Omar",
+]  # fmt: skip
 LAST_NAMES = [
-    "Berg",
-    "Costa",
-    "Dubois",
-    "Eklund",
-    "Fischer",
-    "Garcia",
-    "Hansen",
-    "Korhonen",
-    "Moreau",
-    "Novak",
-]
+    "Berg", "Costa", "Dubois", "Eklund", "Fischer", "Garcia", "Hansen", "Korhonen", "Moreau", "Novak",
+]  # fmt: skip
 NAME_STARTS = [
-    "Nor",
-    "Bri",
-    "Cal",
-    "Del",
-    "Ever",
-    "Fin",
-    "Gal",
-    "Hal",
-    "Jun",
-    "Kel",
-    "Lum",
-    "Mer",
-    "Nex",
-    "Oro",
-    "Pel",
-    "Quil",
-    "Ros",
-    "Sol",
-    "Tal",
-    "Umb",
-    "Vel",
-    "Wex",
-    "Xan",
-    "Yor",
-    "Zen",
-]
+    "Nor", "Bri", "Cal", "Del", "Ever", "Fin", "Gal", "Hal", "Jun", "Kel", "Lum", "Mer", "Nex",
+    "Oro", "Pel", "Quil", "Ros", "Sol", "Tal", "Umb", "Vel", "Wex", "Xan", "Yor", "Zen",
+]  # fmt: skip
 NAME_ENDS = [
-    "vexa",
-    "lane",
-    "tria",
-    "dora",
-    "mont",
-    "wick",
-    "phos",
-    "bria",
-    "cor",
-    "dell",
-    "field",
-    "gate",
-    "haven",
-    "ora",
-    "keld",
-    "lyn",
-    "mara",
-    "nova",
-    "quist",
-    "rion",
-    "stad",
-    "thera",
-    "vale",
-    "zio",
-]
+    "vexa", "lane", "tria", "dora", "mont", "wick", "phos", "bria", "cor", "dell", "field", "gate",
+    "haven", "ora", "keld", "lyn", "mara", "nova", "quist", "rion", "stad", "thera", "vale", "zio",
+]  # fmt: skip
 NAME_SUFFIXES = ["Labs", "Systems", "Group", "Solutions", "Partners", "Works"]
 
 PLANS = {  # plan: (minimum seats, maximum seats, price per seat)
@@ -135,7 +60,6 @@ SUBJECTS = {
 
 
 def make_customers(rng: np.random.Generator, count: int) -> pd.DataFrame:
-    """Static customer facts, subscription terms, and the hidden trouble episode."""
     all_names = [start + end for start in NAME_STARTS for end in NAME_ENDS]
     if count > len(all_names):
         raise ValueError(f"At most {len(all_names)} customers are supported.")
@@ -161,11 +85,11 @@ def make_customers(rng: np.random.Generator, count: int) -> pd.DataFrame:
                 "seats": seats,
                 "mrr": seats * seat_price,
                 "term_months": int(rng.choice([3, 12], p=[0.35, 0.65])),
-                "login_rate": rng.uniform(0.10, 0.35),  # chance that a user logs in on a weekday
+                "login_rate": rng.uniform(0.10, 0.35),  # chance per user and weekday
                 "trouble_start_days_ago": int(rng.integers(10, 340)) if has_trouble else -1,
                 "trouble_length_days": int(rng.integers(120, 240)),
                 "trouble_peak": rng.uniform(0.4, 1.0),
-                # Troubled customers do not all show the same symptoms.
+                # not every troubled customer shows the same symptoms
                 "shows_usage_drop": rng.random() < 0.85,
                 "shows_bad_tickets": rng.random() < 0.65,
                 "shows_failed_payments": rng.random() < 0.50,
@@ -174,7 +98,7 @@ def make_customers(rng: np.random.Generator, count: int) -> pd.DataFrame:
         )
     customers = pd.DataFrame(rows)
 
-    # Customer 1 is a hand-made demo account: a clear, recent, still active problem case.
+    # customer 1 is the demo account with a clear, recent problem
     demo = {
         "name": "Acme Corp",
         "contact_name": "Elena Fischer",
@@ -201,7 +125,7 @@ def make_customers(rng: np.random.Generator, count: int) -> pd.DataFrame:
 
 
 def severity_by_day(customer) -> np.ndarray:
-    """Hidden trouble level for each day of the history (index 0 = oldest day)."""
+    # index 0 is the oldest day
     severity = np.zeros(HISTORY_DAYS)
     if customer.trouble_start_days_ago < 0:
         return severity
@@ -213,14 +137,14 @@ def severity_by_day(customer) -> np.ndarray:
 
 
 def days_to_renewal_by_day(customer) -> np.ndarray:
-    """Approximate countdown to the next renewal, using 30.4-day months."""
+    # approximate, with 30.4 days per month
     term_days = customer.term_months * 30.4
     days_since_signup = np.arange(HISTORY_DAYS) + customer.signup_days_ago - HISTORY_DAYS
     return term_days - (days_since_signup % term_days)
 
 
 def simulate_churn_day(rng, customer, severity: np.ndarray, first_day: int) -> int | None:
-    """Draw once per week whether the customer leaves. Returns a day index or None."""
+    # one random draw per week
     if not customer.can_churn:
         return None
     renewal = days_to_renewal_by_day(customer)
@@ -235,13 +159,12 @@ def simulate_churn_day(rng, customer, severity: np.ndarray, first_day: int) -> i
 
 
 def simulate_usage(rng, customer, severity, days: np.ndarray, dates: np.ndarray) -> pd.DataFrame:
-    """One 'login' row per user and active day, plus rows for the features used that day."""
-    weekday = dates[days].astype("datetime64[D]").astype(int)
-    is_weekend = ((weekday + 3) % 7) >= 5  # 1970-01-01 was a Thursday
+    days_since_1970 = dates[days].astype("datetime64[D]").astype(int)
+    is_weekend = (days_since_1970 + 3) % 7 >= 5  # 1970-01-01 was a Thursday
     drop = 0.85 * severity[days] if customer.shows_usage_drop else 0
     login_chance = customer.login_rate * (1 - drop) * np.where(is_weekend, 0.15, 1.0)
 
-    user_enthusiasm = rng.gamma(0.8, 1.25, size=customer.seats)  # a few heavy users, many occasional ones
+    user_enthusiasm = rng.gamma(0.8, 1.25, size=customer.seats)  # a few heavy users, many light ones
     logged_in = rng.random((len(days), customer.seats)) < np.outer(login_chance, user_enthusiasm)
     day_index, user_index = np.nonzero(logged_in)
     logins = pd.DataFrame(
@@ -255,7 +178,7 @@ def simulate_usage(rng, customer, severity, days: np.ndarray, dates: np.ndarray)
 
     used_feature = rng.random(len(logins)) < 0.55
     features = logins[used_feature].copy()
-    # A customer usually relies on some features much more than on others.
+    # customers use some features much more than others
     preference = rng.dirichlet(np.full(len(FEATURES), 0.8))
     features["event_type"] = rng.choice(FEATURES, size=len(features), p=preference)
     features["quantity"] = rng.integers(1, 9, size=len(features))
@@ -280,7 +203,6 @@ def simulate_tickets(rng, customer, severity, days, dates) -> pd.DataFrame:
                 "subject": rng.choice(SUBJECTS[sentiment]),
                 "sentiment": sentiment,
                 "created_at": created,
-                # Tickets not resolved by "today" are still open.
                 "resolved_at": resolved.floor("s") if resolved < pd.Timestamp(AS_OF) else pd.NaT,
             }
         )
@@ -288,7 +210,7 @@ def simulate_tickets(rng, customer, severity, days, dates) -> pd.DataFrame:
 
 
 def simulate_payments(rng, customer, severity, days, dates) -> pd.DataFrame:
-    """One payment attempt every 30 days, with a retry a week later when it fails."""
+    # every 30 days, with one retry a week later if it fails
     rows = []
     for day in days[int(rng.integers(0, 30)) :: 30]:
         failure_chance = 0.03 + (0.65 * severity[day] if customer.shows_failed_payments else 0)
@@ -303,12 +225,11 @@ def simulate_payments(rng, customer, severity, days, dates) -> pd.DataFrame:
 
 
 def add_dirt(rng, tables: dict[str, pd.DataFrame]) -> None:
-    """Damage a small share of the rows on purpose, so the ETL has something real to clean."""
-
+    # damage some rows, so the ETL has something to clean
     def sample(table: str, share: float):
         return tables[table].sample(frac=share, random_state=int(rng.integers(1_000_000_000))).index
 
-    # Skip the first row (Acme) so that the demo account always stays complete.
+    # skip row 0 (Acme), so the demo account stays complete
     tables["customers"].loc[sample("customers", 0.02).difference([0]), "industry"] = None
     messy = sample("customers", 0.03).difference([0])
     tables["customers"].loc[messy, "country"] = " " + tables["customers"].loc[messy, "country"].str.lower()
@@ -317,9 +238,8 @@ def add_dirt(rng, tables: dict[str, pd.DataFrame]) -> None:
     tables["usage_events"].loc[sample("usage_events", 0.0005), "customer_id"] = 999_999
     tables["support_tickets"].loc[sample("support_tickets", 0.02), "sentiment"] = None
     bad_dates = sample("support_tickets", 0.01)
-    tables["support_tickets"].loc[bad_dates, "resolved_at"] = tables["support_tickets"].loc[
-        bad_dates, "created_at"
-    ] - pd.Timedelta(days=2)
+    tickets = tables["support_tickets"]
+    tickets.loc[bad_dates, "resolved_at"] = tickets.loc[bad_dates, "created_at"] - pd.Timedelta(days=2)
     tables["payments"].loc[sample("payments", 0.005), "status"] = "unknown"
 
     for name, share in {
@@ -333,10 +253,9 @@ def add_dirt(rng, tables: dict[str, pd.DataFrame]) -> None:
 
 
 def generate(count: int = 500, seed: int = 42) -> dict[str, pd.DataFrame]:
-    """Build all raw tables in memory. The same count and seed always give the same data."""
     rng = np.random.default_rng(seed)
     people = make_customers(rng, count)
-    # The history covers the 365 days BEFORE "today", so today itself has no data yet.
+    # the 365 days before today, so today has no data yet
     dates = np.datetime64(AS_OF) - np.arange(HISTORY_DAYS, 0, -1).astype("timedelta64[D]")
 
     usage, tickets, payments, churn_dates = [], [], [], []

@@ -1,4 +1,4 @@
-"""Text templates of the mock LLM. Every number in an answer comes from a tool result."""
+"""Answer templates for the mock LLM."""
 
 from app.agent.guardrails import insufficient_answer
 from app.agent.mock_rules import choose_action, is_our_topic, needs_customer, simplify
@@ -14,7 +14,6 @@ ACTION_LABELS = {
 
 
 def write_answer(question: str, context: dict, results: dict) -> AgentAnswer:
-    """`results` contains the result of every tool that ran. They tell us which template to use."""
     if not results:
         return answer_without_tools(question, context)
     if "draft_retention_action" in results:
@@ -26,9 +25,6 @@ def write_answer(question: str, context: dict, results: dict) -> AgentAnswer:
     if "search_knowledge_base" in results:
         return policy_answer(results["search_knowledge_base"]["results"])
     return customer_answer(results)
-
-
-# --- Helpers ---
 
 
 def answered(summary: str, evidence: list[str], sources: list[Source], action: str | None) -> AgentAnswer:
@@ -47,9 +43,6 @@ def get_sources(chunks: list[dict]) -> list[Source]:
 
 def get_reasons(prediction: dict) -> list[str]:
     return [factor["description"] for factor in prediction["factors"]]
-
-
-# --- One function per type of answer ---
 
 
 def answer_without_tools(question: str, context: dict) -> AgentAnswer:
@@ -104,7 +97,7 @@ def policy_answer(chunks: list[dict]) -> AgentAnswer:
     for chunk in chunks:
         evidence.append(f"{chunk['title']} / {chunk['section']} (similarity {chunk['score']:.2f})")
 
-    best = chunks[0]  # the search returns the best match first
+    best = chunks[0]  # sorted by score
     summary = f'{best["title"]}, section "{best["section"]}": {best["content"]}'
     return answered(summary, evidence, get_sources(chunks), action=None)
 
@@ -140,7 +133,7 @@ def draft_answer(results: dict) -> AgentAnswer:
 
 
 def customer_answer(results: dict) -> AgentAnswer:
-    """The question may need trends, prediction and profile together. Each one adds its part."""
+    # one question can need trends, prediction and profile together
     sentences = []
     evidence = []
     action = None

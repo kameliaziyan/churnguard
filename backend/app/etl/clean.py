@@ -1,8 +1,4 @@
-"""Step 2: turn the raw text tables into clean tables with correct types.
-
-Every function takes a raw table and returns a clean one. Each problem is counted in the
-QualityReport, so no row is changed or removed silently.
-"""
+"""Clean the raw tables. Every dropped or changed row is counted in the report."""
 
 from datetime import date
 
@@ -12,8 +8,6 @@ EVENT_TYPES = ["login", "report_created", "dashboard_viewed", "integration_synce
 
 
 class QualityReport:
-    """Collects all problems found while cleaning."""
-
     def __init__(self):
         self.issues = []
         self.row_counts = {}  # table name -> (raw rows, clean rows)
@@ -22,7 +16,6 @@ class QualityReport:
         self.issues.append({"table": table, "problem": problem, "rows": int(rows), "action": action})
 
     def __str__(self) -> str:
-        # In an f-string, :<17 means "fill up to 17 characters" and :>10 means "align right".
         lines = ["DATA QUALITY REPORT", f"{'table':<17}{'raw rows':>10}{'clean rows':>12}"]
         for table, (raw_rows, clean_rows) in self.row_counts.items():
             lines.append(f"{table:<17}{raw_rows:>10}{clean_rows:>12}")
@@ -34,25 +27,21 @@ class QualityReport:
         return "\n".join(lines)
 
 
-# --- Small helpers ---
-
-
 def keep_rows(df: pd.DataFrame, is_valid: pd.Series, report: QualityReport, table: str, problem: str) -> pd.DataFrame:
-    """Keep only the valid rows and report how many were dropped. `is_valid` has True or False per row."""
     dropped_rows = len(df) - is_valid.sum()
     report.add(table, problem, dropped_rows, "dropped")
     return df[is_valid].copy()
 
 
 def drop_duplicates(df: pd.DataFrame, id_column: str, report: QualityReport, table: str) -> pd.DataFrame:
-    is_first = ~df.duplicated(subset=id_column)  # ~ means "not"
+    is_first = ~df.duplicated(subset=id_column)
     return keep_rows(df, is_first, report, table, f"duplicate {id_column}")
 
 
 def convert_to_numbers(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     df = df.copy()
     for column in columns:
-        # "coerce": text that is not a number becomes a missing value instead of an error.
+        # bad values become missing instead of raising an error
         df[column] = pd.to_numeric(df[column], errors="coerce")
     return df
 
@@ -62,9 +51,6 @@ def convert_to_dates(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     for column in columns:
         df[column] = pd.to_datetime(df[column], errors="coerce", format="ISO8601")
     return df
-
-
-# --- One function per table ---
 
 
 def clean_customers(raw: pd.DataFrame, report: QualityReport) -> pd.DataFrame:
@@ -84,7 +70,6 @@ def clean_customers(raw: pd.DataFrame, report: QualityReport) -> pd.DataFrame:
     report.add(table, "inconsistent country spelling", changed_rows, "normalised")
     df["country"] = tidy_country
 
-    # The raw value is the text "True" or "False".
     df["churned"] = df["churned"].str.lower() == "true"
     return df
 
@@ -102,10 +87,9 @@ def clean_subscriptions(raw: pd.DataFrame, customer_ids: pd.Series, report: Qual
 
 
 def fill_missing_mrr(df: pd.DataFrame, report: QualityReport) -> pd.DataFrame:
-    """Estimate a missing monthly price: usual price per seat on the same plan, times the seats."""
     report.add("subscriptions", "missing mrr", df["mrr"].isna().sum(), "estimated from plan and seats")
     price_per_seat = df["mrr"] / df["seats"]
-    # The median ignores missing values, and one unusual contract does not change it much.
+    # median, so one unusual contract does not change the price much
     median_price_by_plan = price_per_seat.groupby(df["plan"]).median()
     estimated_mrr = df["plan"].map(median_price_by_plan) * df["seats"]
     df["mrr"] = df["mrr"].fillna(estimated_mrr.round(2))
@@ -133,7 +117,7 @@ def clean_support_tickets(raw: pd.DataFrame, customer_ids: pd.Series, report: Qu
     is_valid = df["customer_id"].isin(customer_ids) & df["created_at"].notna()
     df = keep_rows(df, is_valid, report, table, "unknown customer or no created date")
 
-    # No resolved date is fine: the ticket is still open.
+    # no resolved date means the ticket is still open
     is_valid = df["resolved_at"].isna() | (df["resolved_at"] >= df["created_at"])
     df = keep_rows(df, is_valid, report, table, "resolved before it was created")
 
@@ -157,7 +141,6 @@ def clean_payments(raw: pd.DataFrame, customer_ids: pd.Series, report: QualityRe
 
 def clean_all(raw: dict[str, pd.DataFrame], as_of: date) -> tuple[dict[str, pd.DataFrame], QualityReport]:
     report = QualityReport()
-    # Customers come first, because the other tables may only point to customers that exist.
     customers = clean_customers(raw["customers"], report)
     customer_ids = customers["customer_id"]
 

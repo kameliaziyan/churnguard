@@ -1,5 +1,3 @@
-"""Input of each agent tool. Pydantic rejects wrong types, values out of range and extra fields."""
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.drafts import ActionType

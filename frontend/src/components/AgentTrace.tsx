@@ -1,6 +1,5 @@
 import type { TraceStep } from "../types";
 
-/** The steps of one agent run. Tool steps open to show the exact input and output. */
 export function AgentTrace({ steps }: { steps: TraceStep[] }) {
   return (
     <ol className="trace">
